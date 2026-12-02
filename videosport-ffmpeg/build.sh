@@ -2,7 +2,8 @@
 # videoSport: cross-compiles a minimal, fully static GPL FFmpeg (ffmpeg.exe + ffprobe.exe, no DLLs) for Windows
 # x86_64 on Ubuntu with the distro mingw-w64 toolchain. External libraries: libx264, libvpx, libopus, libdav1d,
 # zlib (all pinned in versions.sh). All native FFmpeg decoders/encoders/demuxers/muxers/parsers/filters and file
-# protocols are kept; network, ffplay, docs and autodetection are disabled.
+# protocols are kept, plus FFmpeg's own network protocols (tcp, udp, rtp, rtsp, http; for recording IP cameras) without
+# any TLS library (no https/rtsps); ffplay, docs and autodetection are disabled.
 #
 # Usage: videosport-ffmpeg/build.sh <workdir> <outdir>
 #   <outdir>/package/<NAME>/   ffmpeg.exe, ffprobe.exe, licenses/, README.txt
@@ -123,7 +124,7 @@ mkdir -p "$W/ffmpeg-build"
     --enable-gpl \
     --disable-autodetect --enable-w32threads \
     --enable-zlib --enable-libx264 --enable-libvpx --enable-libopus --enable-libdav1d \
-    --disable-network --disable-ffplay --disable-doc --disable-debug \
+    --disable-ffplay --disable-doc --disable-debug \
     --enable-static --disable-shared \
     --extra-cflags="-I$P/include" --extra-ldflags="-L$P/lib -static -static-libgcc" \
     || { tail -n 80 ffbuild/config.log; exit 1; })
@@ -157,6 +158,7 @@ ffmpeg.exe and ffprobe.exe built by the videosport-ffmpeg.yml workflow of
 https://github.com/juliobrzezinski-svg/mpv-winbuild-cmake (branch videosport-lgpl, directory videosport-ffmpeg/).
 Licence: GNU GPL version 2 or later (see licenses/FFmpeg-COPYING.GPLv2.txt) because of --enable-gpl and libx264.
 External libraries (statically linked): libx264, libvpx, libopus, libdav1d, zlib; their licences are in licenses/.
+Network protocols: FFmpeg's own tcp, udp, rtp, rtsp and http, without any TLS library (no https, rtsps or tls).
 The complete corresponding source code (each component at the exact commit/tarball used, plus the build recipe)
 is published as assets of the same GitHub Release; see SOURCES.md there.
 EOF

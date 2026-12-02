@@ -10,7 +10,7 @@ on:
   # push: build + check only (also registers the workflow, which lives outside the default branch);
   # the Release is created only from workflow_dispatch.
   push:
-    branches: [videosport-lgpl]
+    branches: [videosport-lgpl, videosport-ffmpeg-net]
     paths:
       - 'videosport-ffmpeg/**'
       - '.github/workflows/videosport-ffmpeg.yml'
@@ -131,11 +131,12 @@ jobs:
           sha=$(cut -d' ' -f1 "out/$name.zip.sha256")
           cat > notes.md <<EOF
           Static GPL FFmpeg n8.0.1 for Windows x86_64 (ffmpeg.exe + ffprobe.exe, no DLLs), built by
-          videosport-ffmpeg.yml from branch videosport-lgpl at ${{ github.sha }}.
+          videosport-ffmpeg.yml from branch ${{ github.ref_name }} at ${{ github.sha }}.
 
           External libraries: libx264, libvpx, libopus, libdav1d, zlib (pinned, see SOURCES.md). All native FFmpeg
-          decoders, encoders, demuxers, muxers, parsers, filters and file protocols are kept; network, ffplay, docs
-          and autodetection are disabled. Licence: GPL-2.0-or-later (COPYING.GPLv2.txt).
+          decoders, encoders, demuxers, muxers, parsers, filters and file protocols are kept, plus FFmpeg's own network
+          protocols (tcp, udp, rtp, rtsp, http) without any TLS library (no https/rtsps); ffplay, docs and
+          autodetection are disabled. Licence: GPL-2.0-or-later (COPYING.GPLv2.txt).
 
           SHA-256 of $name.zip: \`$sha\`
 

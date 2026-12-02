@@ -19,6 +19,7 @@ run "$FF" -hide_banner -decoders  > "$OUT/ffmpeg-decoders.txt"
 run "$FF" -hide_banner -filters   > "$OUT/ffmpeg-filters.txt"
 run "$FF" -hide_banner -demuxers  > "$OUT/ffmpeg-demuxers.txt"
 run "$FF" -hide_banner -muxers    > "$OUT/ffmpeg-muxers.txt"
+run "$FF" -hide_banner -protocols > "$OUT/ffmpeg-protocols.txt"
 run "$FP" -hide_banner -version   > "$OUT/ffprobe-version.txt"
 head -1 "$OUT/ffmpeg-version.txt"
 
@@ -30,6 +31,13 @@ for d in hevc h264 aac libdav1d;          do has "$OUT/ffmpeg-decoders.txt" "$d"
 for f in scale setpts setsar anullsrc fps; do has "$OUT/ffmpeg-filters.txt"  "$f" && ok "filter $f"  || bad "filter $f"; done
 for m in concat mov,mp4,m4a,3gp,3g2,mj2 matroska,webm; do has "$OUT/ffmpeg-demuxers.txt" "$m" && ok "demuxer $m" || bad "demuxer $m"; done
 for m in mp4 webm mov; do has "$OUT/ffmpeg-muxers.txt" "$m" && ok "muxer $m" || bad "muxer $m"; done
+# Network for IP cameras: FFmpeg's own protocols, and no TLS (no external TLS library, licence stays GPL-2.0+)
+proto() { awk '/^Input:/{i=1;next} /^Output:/{i=0} i{gsub(/ /,""); print}' "$OUT/ffmpeg-protocols.txt" | grep -qx "$1"; }
+for p in file pipe tcp udp rtp http; do proto "$p" && ok "input protocol $p" || bad "input protocol $p"; done
+for p in https tls; do proto "$p" && bad "protocol $p must not exist (no TLS)" || ok "no protocol $p"; done
+for m in rtsp sdp mpegts; do has "$OUT/ffmpeg-demuxers.txt" "$m" && ok "demuxer $m" || bad "demuxer $m"; done
+has "$OUT/ffmpeg-muxers.txt" mpegts && ok "muxer mpegts" || bad "muxer mpegts"
+grep -q -- '--disable-network' "$OUT/ffmpeg-buildconf.txt" && bad "buildconf still has --disable-network" || ok "network enabled in buildconf"
 grep -q -- '--enable-gpl' "$OUT/ffmpeg-buildconf.txt" && ok "buildconf has --enable-gpl" || bad "buildconf --enable-gpl"
 
 T="$OUT/tests"; mkdir -p "$T"; cd "$T" || exit 1
