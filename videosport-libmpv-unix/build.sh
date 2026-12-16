@@ -12,8 +12,8 @@
 # (glvnd), libasound, libpulse, fontconfig, freetype; plus libva.so.2 and libva-drm.so.2, built here and shipped
 # next to libmpv (MIT; they load the system's VA-API drivers). RUNPATH $ORIGIN.
 # macOS (MACOSX_DEPLOYMENT_TARGET, default 12.0): render API OpenGL (cocoa + gl-cocoa), VideoToolbox (videotoolbox-gl),
-# CoreAudio/AVFoundation; no Swift (only mpv's own player window needs it). Only system frameworks and /usr/lib
-# libraries are dynamic. Install name @rpath/libmpv.2.dylib.
+# CoreAudio/AVFoundation; Swift on (mpv's cocoa sources need it; no cocoa-cb, touchbar or media player). Only system
+# frameworks and /usr/lib libraries (incl. the Swift runtime) are dynamic. Install name @rpath/libmpv.2.dylib.
 #
 # Usage: videosport-libmpv-unix/build.sh <workdir> <outdir>
 #   <outdir>/package/<NAME>/  lib/, include/mpv/, licenses/, mpv-configuration.txt, README.txt, TOOLCHAIN.txt
@@ -289,7 +289,8 @@ else
     mpv_platform=(
         -Dcocoa=enabled -Dgl-cocoa=enabled -Dvideotoolbox-gl=enabled -Dvideotoolbox-pl=disabled
         -Dcoreaudio=enabled -Davfoundation=enabled -Daudiounit=disabled -Degl=disabled
-        -Dswift-build=disabled -Dmacos-cocoa-cb=disabled -Dmacos-media-player=disabled -Dmacos-touchbar=disabled
+        # Swift is needed by mpv's cocoa sources (clipboard, app bridge); the Swift runtime is part of macOS
+        -Dswift-build=enabled -Dmacos-cocoa-cb=disabled -Dmacos-media-player=disabled -Dmacos-touchbar=disabled
         "-Dc_link_args=-L$P/lib -Wl,-exported_symbol,_mpv_* -lc++"
     )
 fi
@@ -377,7 +378,7 @@ fi
         echo "bundled next to libmpv: libva.so.2 and libva-drm.so.2 (MIT, built from the pinned source; RUNPATH \$ORIGIN)."
     else
         echo "Build system: macOS $(sw_vers -productVersion), SDK $(xcrun --show-sdk-version), MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
-        echo "Dynamic system libraries: macOS frameworks and /usr/lib (libSystem, libc++, libz, libiconv)."
+        echo "Dynamic system libraries: macOS frameworks and /usr/lib (libSystem, libc++, libz, libiconv, Swift runtime)."
     fi
     echo "meson $(meson --version), $(cmake --version | head -1)"
 } > "$PKG/TOOLCHAIN.txt"

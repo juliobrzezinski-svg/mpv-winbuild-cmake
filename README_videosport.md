@@ -84,7 +84,8 @@ with the same codecs, every component pinned, releases with one source archive p
   (vo=libmpv), mpv and FFmpeg at the same commits as the Windows DLL. Linux: no X11 (GPL-only in mpv) and no
   Wayland (needs libwayland >= 1.23) inside mpv; the render API works on both through the app's EGL context, and
   VAAPI goes through a DRM render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2` with `render_fd`), NVDEC through ffnvcodec.
-  libva.so.2/libva-drm.so.2 are shipped next to libmpv. macOS: cocoa + gl-cocoa + videotoolbox-gl, no Swift.
+  libva.so.2/libva-drm.so.2 are shipped next to libmpv. macOS: cocoa + gl-cocoa + videotoolbox-gl, Swift on
+  (mpv's cocoa sources need it; runtime from macOS), no cocoa-cb/touchbar/media player.
   Checks: dependency allowlist, exported symbols (only mpv_*), licence strings, `render_test.c` (offscreen GL,
   renders a lavfi test pattern) on four Linux distributions. Release
   `videosport-libmpv-unix-<mpv-sha10>-<yyyymmdd>` (three `.tar.xz`, SHA256SUMS.txt, sources, SOURCES.md).

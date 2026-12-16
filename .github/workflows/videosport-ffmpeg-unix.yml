@@ -94,7 +94,10 @@ jobs:
     steps:
       - name: Installing the check tools only (no FFmpeg dependencies)
         run: |
-          if command -v apt-get >/dev/null; then apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils gawk
+          if command -v apt-get >/dev/null; then
+            pkgs="git ca-certificates xz-utils gawk"
+            { apt-get update && apt-get install -y --no-install-recommends $pkgs; } \
+              || { sleep 60; apt-get update && apt-get install -y --no-install-recommends $pkgs; }
           else dnf install -y git xz gawk tar; fi
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
