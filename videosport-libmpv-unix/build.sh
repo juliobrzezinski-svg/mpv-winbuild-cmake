@@ -336,9 +336,13 @@ else
     otool -L "$PKG/lib/libmpv.2.dylib" | tail -n +2 | awk '{print $1}' | grep -v '^@rpath/libmpv' | tee "$W/needed.txt"
     if grep -vE '^(/usr/lib/|/System/Library/Frameworks/)' "$W/needed.txt"; then echo "ERROR: non-system library"; fail=1; fi
     otool -l "$PKG/lib/libmpv.2.dylib" | grep -A3 LC_BUILD_VERSION | grep minos || true
-    echo "--- exported symbols (only _mpv_*) ---"
-    nm -gU "$PKG/lib/libmpv.2.dylib" | awk '{print $NF}' | grep -v '^_mpv_' > "$W/exports.txt" || true
-    if [[ -s "$W/exports.txt" ]]; then head -20 "$W/exports.txt"; echo "ERROR: libmpv exports more than _mpv_*"; fail=1; fi
+    echo "--- exported symbols (only _mpv_* and the Swift symbols of mpv's own module) ---"
+    nm -gU "$PKG/lib/libmpv.2.dylib" | awk '{print $NF}' > "$W/exports-all.txt"
+    echo "_mpv_*: $(grep -c '^_mpv_' "$W/exports-all.txt" || true); Swift (_\$s...): $(grep -c '^_\$s' "$W/exports-all.txt" || true)"
+    # Swift extension methods of mpv (module "swift") are exported by swiftc; two-level namespace keeps them local
+    # to libmpv. Anything else (e.g. _av_*, _ass_*, _pl_*) would mean a static library leaks its symbols.
+    grep -vE '^(_mpv_|_\$s)' "$W/exports-all.txt" > "$W/exports.txt" || true
+    if [[ -s "$W/exports.txt" ]]; then head -20 "$W/exports.txt"; echo "ERROR: libmpv exports more than _mpv_* and Swift symbols"; fail=1; fi
 fi
 
 echo "--- licence (strings in the library) ---"
