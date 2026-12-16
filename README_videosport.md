@@ -70,3 +70,21 @@ Workflow `videosport-ffmpeg.yml`: on push to the recipe it only builds and check
 `videosport-ffmpeg-n8.0.1-<yyyymmdd>` with the .zip, its SHA-256, the `-version/-buildconf/-encoders/-decoders/
 -filters` outputs, COPYING.GPLv2, one source archive per component, the recipe archive and `SOURCES.md`.
 Licence of the result: GPL-2.0-or-later.
+
+# videoSport for Linux and macOS (proposed, branch videosport-unix)
+Same rules as Windows: libmpv LGPL (mpv -Dgpl=false, FFmpeg without gpl/version3/nonfree), FFmpeg CLI minimal GPL
+with the same codecs, every component pinned, releases with one source archive per component and SOURCES.md.
+
+- `videosport-ffmpeg/build-unix.sh` + `.github/workflows/videosport-ffmpeg-unix.yml`: the FFmpeg of
+  `build.sh` (same `versions.sh`, same configure line) built natively on Ubuntu 22.04 (container; glibc 2.35+) and
+  on macOS 15 arm64 / Intel (deployment target 12.0). Only glibc / libSystem are dynamic. `check.sh` now also
+  accepts `ffmpeg` without `.exe`; the Linux binary is checked on Ubuntu 22.04/24.04, Debian 12 and Fedora 42.
+  Release `videosport-ffmpeg-n8.0.1-unix-<yyyymmdd>` (three `.tar.xz`, SHA256SUMS.txt, sources).
+- `videosport-libmpv-unix/` + `.github/workflows/videosport-libmpv-unix.yml`: libmpv with the OpenGL render API
+  (vo=libmpv), mpv and FFmpeg at the same commits as the Windows DLL. Linux: no X11 (GPL-only in mpv) and no
+  Wayland (needs libwayland >= 1.23) inside mpv; the render API works on both through the app's EGL context, and
+  VAAPI goes through a DRM render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2` with `render_fd`), NVDEC through ffnvcodec.
+  libva.so.2/libva-drm.so.2 are shipped next to libmpv. macOS: cocoa + gl-cocoa + videotoolbox-gl, no Swift.
+  Checks: dependency allowlist, exported symbols (only mpv_*), licence strings, `render_test.c` (offscreen GL,
+  renders a lavfi test pattern) on four Linux distributions. Release
+  `videosport-libmpv-unix-<mpv-sha10>-<yyyymmdd>` (three `.tar.xz`, SHA256SUMS.txt, sources, SOURCES.md).

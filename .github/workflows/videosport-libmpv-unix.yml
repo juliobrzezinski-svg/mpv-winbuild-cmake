@@ -1,0 +1,205 @@
+# videoSport: builds an LGPL libmpv for Linux x86_64 and macOS (arm64 and x86_64) with the OpenGL render API,
+# checks it (dependencies, exported symbols, licence strings, a render test with an offscreen OpenGL context on
+# several Linux distributions) and publishes the three packages with their complete corresponding source in ONE
+# Release. Counterpart of videosport-libmpv.yml (Windows). Recipe: videosport-libmpv-unix/ (README_videosport.md).
+name: videosport libmpv lgpl unix
+defaults:
+  run:
+    shell: bash
+
+on:
+  # push: build + check only (also registers the workflow, which lives outside the default branch);
+  # the Release is created only from workflow_dispatch.
+  push:
+    branches: [videosport-lgpl, videosport-unix]
+    paths:
+      - 'videosport-libmpv-unix/**'
+      - '.github/workflows/videosport-libmpv-unix.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a GitHub Release with the libmpv packages and their sources'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      date: ${{ steps.meta.outputs.date }}
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          source videosport-libmpv-unix/versions.sh
+          echo "sha=${MPV_COMMIT:0:10}" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Building LGPL libmpv (linux-x86_64, glibc 2.35)
+    needs: meta
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PKG_NAME: libmpv-lgpl-linux-x86_64-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}
+    steps:
+      - name: Installing the toolchain and the headers of the dynamic system libraries
+        run: |
+          rm -f /var/lib/man-db/auto-update
+          apt-get update || { sleep 60; apt-get update; }
+          apt-get install -y --no-install-recommends build-essential nasm ninja-build cmake pkg-config make curl \
+            git ca-certificates python3 python3-pip xz-utils file binutils patchelf autoconf automake libtool gperf \
+            hwdata libdrm-dev libegl-dev libasound2-dev libpulse-dev libfontconfig-dev libfreetype-dev zlib1g-dev
+          pip3 install --no-cache-dir 'meson==1.6.1'
+          gcc --version | head -1; meson --version
+      - uses: actions/checkout@v4
+      - name: Building
+        env:
+          BUILD_DATE: ${{ needs.meta.outputs.date }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          bash videosport-libmpv-unix/build.sh "$RUNNER_TEMP/work" out
+      - name: Collecting logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          find "$RUNNER_TEMP/work/build" \( -name meson-log.txt -o -name config.log -o -name CMakeError.log \) \
+            -exec sh -c 'cp "$1" "logs/$(echo "$1" | tr / _)"' _ {} \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: libmpv-build-logs-linux-x86_64, path: logs, retention-days: 7 }
+      - name: Packaging
+        run: |
+          mkdir -p release
+          tar -C out/package -cJf "release/$PKG_NAME.tar.xz" "$PKG_NAME"
+          mkdir -p testkit && cp out/test/render_test testkit/ && tar -C out/package -cf testkit/pkg.tar "$PKG_NAME"
+      - uses: actions/upload-artifact@v4
+        with: { name: libmpv-linux-x86_64, path: release }
+      - uses: actions/upload-artifact@v4
+        with: { name: libmpv-sources-linux-x86_64, path: out/sources }
+      - uses: actions/upload-artifact@v4
+        with: { name: libmpv-testkit-linux-x86_64, path: testkit, retention-days: 3 }
+
+  linux-check:
+    name: Render test on ${{ matrix.image }}
+    needs: [meta, linux]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'fedora:42']
+    container: ${{ matrix.image }}
+    steps:
+      - name: Installing what a desktop already has (runtime libraries + Mesa for an offscreen context)
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libegl1 libegl-mesa0 \
+              libgl1-mesa-dri libasound2 libpulse0 libfontconfig1 libfreetype6 zlib1g libstdc++6 python3 \
+              || DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libegl1 libegl-mesa0 \
+              libgl1-mesa-dri libasound2t64 libpulse0 libfontconfig1 libfreetype6 zlib1g libstdc++6 python3
+          else
+            dnf install -y libglvnd-egl mesa-libEGL mesa-dri-drivers alsa-lib pulseaudio-libs fontconfig freetype \
+              zlib libstdc++ python3 tar
+          fi
+      - uses: actions/download-artifact@v4
+        with: { name: libmpv-testkit-linux-x86_64, path: kit }
+      - name: Loading libmpv like the app does (ctypes => RTLD_NOW) and rendering
+        env:
+          PKG_NAME: libmpv-lgpl-linux-x86_64-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}
+        run: |
+          cd kit && tar -xf pkg.tar && chmod +x render_test
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("ctypes load OK")' "$PWD/$PKG_NAME/lib/libmpv.so.2"
+          LD_BIND_NOW=1 LD_LIBRARY_PATH="$PWD/$PKG_NAME/lib" ./render_test 30
+
+  macos:
+    name: Building LGPL libmpv (${{ matrix.plat }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { plat: macos-arm64, runner: macos-15 }
+          # last Intel image offered by GitHub; if it goes away, cross-compile with -arch x86_64 on arm64
+          - { plat: macos-x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      PKG_NAME: libmpv-lgpl-${{ matrix.plat }}-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}
+    steps:
+      - name: Installing the toolchain
+        run: |
+          brew install nasm meson ninja pkg-config autoconf automake libtool cmake
+          clang --version | head -1; xcrun --show-sdk-version; uname -m
+      - uses: actions/checkout@v4
+      - name: Building
+        env:
+          BUILD_DATE: ${{ needs.meta.outputs.date }}
+        run: bash videosport-libmpv-unix/build.sh "$RUNNER_TEMP/work" out
+      - name: Render test (offscreen CGL context)
+        # GitHub's macOS VMs may not offer an OpenGL renderer: a failure here is reported but does not stop the
+        # release; the real check is the app on a Mac (docs: multiplataforma, criteria for macOS).
+        continue-on-error: true
+        run: ./out/test/render_test 30
+      - name: Collecting logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          find "$RUNNER_TEMP/work/build" \( -name meson-log.txt -o -name config.log -o -name CMakeError.log \) \
+            -exec sh -c 'cp "$1" "logs/$(echo "$1" | tr / _)"' _ {} \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: 'libmpv-build-logs-${{ matrix.plat }}', path: logs, retention-days: 7 }
+      - name: Packaging
+        run: |
+          mkdir -p release
+          tar -C out/package -cJf "release/$PKG_NAME.tar.xz" "$PKG_NAME"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'libmpv-${{ matrix.plat }}', path: release }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'libmpv-sources-${{ matrix.plat }}', path: out/sources }
+
+  release:
+    name: Release
+    needs: [meta, linux, linux-check, macos]
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release != 'false' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'libmpv-linux-*', path: out, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'libmpv-macos-*', path: out, merge-multiple: true }
+      # Same commit => same archive name; the Linux copy is kept for components of both systems.
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'libmpv-sources-macos-*', path: src, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'libmpv-sources-linux-*', path: src, merge-multiple: true }
+      - name: Create release
+        run: |
+          tag="videosport-libmpv-unix-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}"
+          python3 videosport-libmpv-unix/sources_md.py src "$tag" "${{ github.repository }}" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          cp src/src-*.tar.gz src/SOURCES.md out/
+          (cd out && sha256sum libmpv-lgpl-*.tar.xz | tee SHA256SUMS.txt)
+          cat > notes.md <<EOF
+          LGPL libmpv (mpv ${{ needs.meta.outputs.sha }}, v0.42.0-94, same code as the Windows libmpv-2.dll) for
+          Linux x86_64 (libmpv.so.2, glibc 2.35+, with libva.so.2/libva-drm.so.2) and macOS arm64 / x86_64
+          (libmpv.2.dylib, macOS 12+), with the OpenGL render API. Built by videosport-libmpv-unix.yml from branch
+          ${{ github.ref_name }} at ${{ github.sha }}. mpv -Dgpl=false; FFmpeg without gpl/version3/nonfree.
+          Hardware decoding: VAAPI (DRM render node) and NVDEC on Linux, VideoToolbox on macOS.
+
+          SHA-256 of the packages: SHA256SUMS.txt. Corresponding source (LGPL): one archive per component
+          (src-*.tar.gz) plus the recipe; commits, licences and checksums in SOURCES.md.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$tag" out/* --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "$tag" --notes-file notes.md

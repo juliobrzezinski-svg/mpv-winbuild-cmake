@@ -1,0 +1,186 @@
+# videoSport: builds the minimal static GPL FFmpeg (ffmpeg + ffprobe) for Linux x86_64 and macOS (arm64 and
+# x86_64) with the same sources and options as the Windows build (videosport-ffmpeg.yml), checks each binary on a
+# clean runner and publishes the three packages with their complete corresponding source in ONE Release.
+# Recipe: videosport-ffmpeg/build-unix.sh (see README_videosport.md).
+name: videosport ffmpeg gpl unix
+defaults:
+  run:
+    shell: bash
+
+on:
+  # push: build + check only (also registers the workflow, which lives outside the default branch);
+  # the Release is created only from workflow_dispatch.
+  push:
+    branches: [videosport-lgpl, videosport-unix]
+    paths:
+      - 'videosport-ffmpeg/**'
+      - '.github/workflows/videosport-ffmpeg-unix.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a GitHub Release with the FFmpeg packages and their sources'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      date: ${{ steps.meta.outputs.date }}
+    steps:
+      - id: meta
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Building static FFmpeg (linux-x86_64, glibc 2.35)
+    needs: meta
+    runs-on: ubuntu-24.04
+    # Ubuntu 22.04 userland => the binaries need glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, Fedora 36+).
+    container: ubuntu:22.04
+    env:
+      PLAT: linux-x86_64
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Installing the toolchain
+        run: |
+          rm -f /var/lib/man-db/auto-update
+          apt-get update || { sleep 60; apt-get update; }
+          apt-get install -y --no-install-recommends build-essential nasm ninja-build pkg-config make curl git \
+            ca-certificates python3 python3-pip xz-utils file binutils
+          pip3 install --no-cache-dir 'meson==1.6.1'
+          gcc --version | head -1; meson --version
+      - uses: actions/checkout@v4
+      - name: Building
+        env:
+          BUILD_DATE: ${{ needs.meta.outputs.date }}
+          PKG_NAME: videosport-ffmpeg-n8.0.1-linux-x86_64-${{ needs.meta.outputs.date }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          bash videosport-ffmpeg/build-unix.sh "$RUNNER_TEMP/work" out
+      - name: Checking in the build container
+        run: bash videosport-ffmpeg/check.sh "out/package/videosport-ffmpeg-n8.0.1-$PLAT-${{ needs.meta.outputs.date }}" checks-build
+      - name: Collecting logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          cp -f "$RUNNER_TEMP"/work/ffmpeg-build/ffbuild/config.log logs/ 2>/dev/null || true
+          cp -f "$RUNNER_TEMP"/work/dav1d-build/meson-logs/meson-log.txt logs/ 2>/dev/null || true
+          cp -f "$RUNNER_TEMP"/work/src/*/config.log logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: ffmpeg-build-logs-linux-x86_64, path: logs, retention-days: 7 }
+      - name: Packaging
+        run: |
+          name="videosport-ffmpeg-n8.0.1-$PLAT-${{ needs.meta.outputs.date }}"
+          mkdir -p release && tar -C out/package -cJf "release/$name.tar.xz" "$name"
+      - uses: actions/upload-artifact@v4
+        with: { name: ffmpeg-linux-x86_64, path: release }
+      - uses: actions/upload-artifact@v4
+        with: { name: ffmpeg-sources, path: out/sources }
+
+  linux-check:
+    name: Checking linux-x86_64 on ${{ matrix.image }}
+    needs: [meta, linux]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'fedora:42']
+    container: ${{ matrix.image }}
+    steps:
+      - name: Installing the check tools only (no FFmpeg dependencies)
+        run: |
+          if command -v apt-get >/dev/null; then apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils gawk
+          else dnf install -y git xz gawk tar; fi
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ffmpeg-linux-x86_64, path: dl }
+      - name: Running checks
+        run: |
+          name="videosport-ffmpeg-n8.0.1-linux-x86_64-${{ needs.meta.outputs.date }}"
+          tar -C dl -xJf "dl/$name.tar.xz"
+          bash videosport-ffmpeg/check.sh "dl/$name" checks
+
+  macos:
+    name: Building static FFmpeg (${{ matrix.plat }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { plat: macos-arm64, runner: macos-15 }
+          # last Intel image offered by GitHub; if it goes away, cross-compile with -arch x86_64 on arm64
+          - { plat: macos-x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    steps:
+      - name: Installing the toolchain
+        run: |
+          brew install nasm meson ninja pkg-config
+          clang --version | head -1; xcrun --show-sdk-version; uname -m
+      - uses: actions/checkout@v4
+      - name: Building
+        env:
+          BUILD_DATE: ${{ needs.meta.outputs.date }}
+          PKG_NAME: videosport-ffmpeg-n8.0.1-${{ matrix.plat }}-${{ needs.meta.outputs.date }}
+        run: bash videosport-ffmpeg/build-unix.sh "$RUNNER_TEMP/work" out
+      - name: Checking
+        run: bash videosport-ffmpeg/check.sh "out/package/videosport-ffmpeg-n8.0.1-${{ matrix.plat }}-${{ needs.meta.outputs.date }}" checks
+      - name: Collecting logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          cp -f "$RUNNER_TEMP"/work/ffmpeg-build/ffbuild/config.log logs/ 2>/dev/null || true
+          cp -f "$RUNNER_TEMP"/work/src/*/config.log logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: 'ffmpeg-build-logs-${{ matrix.plat }}', path: logs, retention-days: 7 }
+      - name: Packaging
+        run: |
+          name="videosport-ffmpeg-n8.0.1-${{ matrix.plat }}-${{ needs.meta.outputs.date }}"
+          mkdir -p release && tar -C out/package -cJf "release/$name.tar.xz" "$name"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ffmpeg-${{ matrix.plat }}', path: release }
+
+  release:
+    name: Release
+    needs: [meta, linux, linux-check, macos]
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release != 'false' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'ffmpeg-linux-*', path: out, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'ffmpeg-macos-*', path: out, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: ffmpeg-sources, path: out }
+      - name: Create release
+        run: |
+          date="${{ needs.meta.outputs.date }}"
+          tag="videosport-ffmpeg-n8.0.1-unix-$date"
+          cd out
+          sha256sum videosport-ffmpeg-*.tar.xz | tee SHA256SUMS.txt
+          cd ..
+          cat > notes.md <<EOF
+          Static GPL FFmpeg n8.0.1 (ffmpeg + ffprobe) for Linux x86_64 (glibc 2.35+) and macOS arm64 / x86_64
+          (macOS 12+), built by videosport-ffmpeg-unix.yml from branch ${{ github.ref_name }} at ${{ github.sha }}.
+          Same sources and configure options as the Windows build (videosport-ffmpeg-n8.0.1-*): external libraries
+          libx264, libvpx, libopus, libdav1d, zlib (pinned, see SOURCES.md), all linked statically; only glibc
+          (Linux) or libSystem (macOS) is dynamic. FFmpeg's own network protocols (tcp, udp, rtp, rtsp, http) without
+          any TLS library; no hardware codecs. Licence: GPL-2.0-or-later.
+
+          SHA-256 of the packages: SHA256SUMS.txt.
+
+          Corresponding source (GPL): one archive per component (src-*.tar.gz, exact commits/tarballs) plus the build
+          recipe (src-recipe-videosport-ffmpeg-*.tar.gz); details and checksums in SOURCES.md.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$tag" out/* --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "$tag" --notes-file notes.md
