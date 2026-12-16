@@ -44,7 +44,7 @@ jobs:
     name: Building LGPL libmpv (linux-x86_64, glibc 2.35)
     needs: meta
     runs-on: ubuntu-24.04
-    container: ubuntu:22.04
+    container: public.ecr.aws/docker/library/ubuntu:22.04
     env:
       DEBIAN_FRONTEND: noninteractive
       PKG_NAME: libmpv-lgpl-linux-x86_64-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}
@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       matrix:
         image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'fedora:42']
-    container: ${{ matrix.image }}
+    container: public.ecr.aws/docker/library/${{ matrix.image }}
     steps:
       - name: Installing what a desktop already has (runtime libraries + Mesa for an offscreen context)
         run: |
@@ -135,7 +135,11 @@ jobs:
     steps:
       - name: Installing the toolchain
         run: |
-          brew install nasm meson ninja pkg-config autoconf automake libtool cmake
+          # meson and ninja from pip: Homebrew's meson pulls a new Python whose link step fails on the Intel image
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q 'meson==1.6.1' ninja
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          brew install nasm pkgconf autoconf automake libtool
+          command -v cmake >/dev/null || brew install cmake
           clang --version | head -1; xcrun --show-sdk-version; uname -m
       - uses: actions/checkout@v4
       - name: Building

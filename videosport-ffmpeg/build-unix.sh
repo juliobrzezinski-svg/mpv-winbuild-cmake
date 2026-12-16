@@ -15,6 +15,7 @@
 # Linux needs: build-essential nasm meson ninja-build pkg-config make curl git python3 (see the workflow).
 # macOS needs: Xcode command line tools + brew nasm meson ninja pkg-config.
 set -euo pipefail
+# macOS runs this with its bash 3.2: an empty array is expanded as ${a[@]+"${a[@]}"} (set -u).
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 RECIPE_ROOT=$(cd "$HERE/.." && pwd)
@@ -100,7 +101,7 @@ endlog
 log "libvpx $LIBVPX_REF"
 fetch_git "$S/libvpx" "$LIBVPX_URL" "$LIBVPX_REF" "$LIBVPX_COMMIT"
 vpx_as=(); [[ "$ARCH" == x86_64 ]] && vpx_as=(--as=nasm)
-(cd "$S/libvpx" && ./configure --target="$VPX_TARGET" --prefix="$P" "${vpx_as[@]}" \
+(cd "$S/libvpx" && ./configure --target="$VPX_TARGET" --prefix="$P" ${vpx_as[@]+"${vpx_as[@]}"} \
     --enable-static --disable-shared --enable-pic --enable-vp8 --enable-vp9 --enable-vp9-highbitdepth \
     --enable-runtime-cpu-detect --disable-examples --disable-tools --disable-docs --disable-unit-tests \
     && make -j"$JOBS" && make install)

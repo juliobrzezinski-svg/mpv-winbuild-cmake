@@ -40,7 +40,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-24.04
     # Ubuntu 22.04 userland => the binaries need glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, Fedora 36+).
-    container: ubuntu:22.04
+    container: public.ecr.aws/docker/library/ubuntu:22.04
     env:
       PLAT: linux-x86_64
       DEBIAN_FRONTEND: noninteractive
@@ -90,7 +90,7 @@ jobs:
       fail-fast: false
       matrix:
         image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'fedora:42']
-    container: ${{ matrix.image }}
+    container: public.ecr.aws/docker/library/${{ matrix.image }}
     steps:
       - name: Installing the check tools only (no FFmpeg dependencies)
         run: |
@@ -121,7 +121,10 @@ jobs:
     steps:
       - name: Installing the toolchain
         run: |
-          brew install nasm meson ninja pkg-config
+          # meson and ninja from pip: Homebrew's meson pulls a new Python whose link step fails on the Intel image
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -q 'meson==1.6.1' ninja
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          brew install nasm pkgconf
           clang --version | head -1; xcrun --show-sdk-version; uname -m
       - uses: actions/checkout@v4
       - name: Building

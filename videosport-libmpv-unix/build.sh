@@ -20,6 +20,7 @@
 #   <outdir>/sources/         one source archive per component, the recipe, components-<plat>.tsv
 #   <outdir>/test/render_test (smoke test linked against the package; not part of the release)
 set -euo pipefail
+# macOS runs this with its bash 3.2: an empty array is expanded as ${a[@]+"${a[@]}"} (set -u).
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 RECIPE_ROOT=$(cd "$HERE/.." && pwd)
@@ -87,7 +88,7 @@ fetch() {
     done
     local asset="src-$name-${commit:0:12}.tar.gz" tarflags=()
     tar --version 2>/dev/null | grep -q GNU && tarflags=(--sort=name --owner=0 --group=0 --numeric-owner --mtime=@0)
-    (cd "$S" && tar "${tarflags[@]}" --exclude=.git -cf - "$name") | gzip -9n > "$OUT/sources/$asset"
+    (cd "$S" && tar ${tarflags[@]+"${tarflags[@]}"} --exclude=.git -cf - "$name") | gzip -9n > "$OUT/sources/$asset"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$url" "${ref#refs/*/}" "$commit" "$(var "${id}_LICENSE")" \
         "$asset" "$subs" >> "$OUT/sources/components-$PLAT.tsv"
 }
