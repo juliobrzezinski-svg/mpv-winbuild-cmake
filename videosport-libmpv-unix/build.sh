@@ -291,7 +291,9 @@ else
         -Dcoreaudio=enabled -Davfoundation=enabled -Daudiounit=disabled -Degl=disabled
         # Swift is needed by mpv's cocoa sources (clipboard, app bridge); the Swift runtime is part of macOS
         -Dswift-build=enabled -Dmacos-cocoa-cb=disabled -Dmacos-media-player=disabled -Dmacos-touchbar=disabled
+        # libmpv has Objective-C sources, so meson links it with the objc link arguments: give them to both
         "-Dc_link_args=-L$P/lib -Wl,-exported_symbol,_mpv_* -lc++"
+        "-Dobjc_link_args=-L$P/lib -Wl,-exported_symbol,_mpv_* -lc++"
     )
 fi
 meson setup "$B/mpv" "$S/mpv" --prefix="$P" --libdir=lib --buildtype=release --default-library=shared \

@@ -102,10 +102,12 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
             asound=libasound2; apt-cache show libasound2t64 >/dev/null 2>&1 && asound=libasound2t64  # 24.04 name
-            pkgs="libegl1 libegl-mesa0 libgl1-mesa-dri $asound libpulse0 libfontconfig1 libfreetype6 zlib1g libstdc++6 python3"
+            pkgs="libegl1 libegl-mesa0 libgl1-mesa-dri $asound libpulse0 libfontconfig1 libfreetype6 zlib1g libstdc++6"
             # the Ubuntu mirrors are sometimes mid-sync (404): refresh the index and try again
             apt-get install -y --no-install-recommends $pkgs \
               || { sleep 60; apt-get update && apt-get install -y --no-install-recommends $pkgs; }
+            # python3 only for the ctypes load check (optional: LD_BIND_NOW below checks the same)
+            apt-get install -y --no-install-recommends python3 || echo "python3 not installable (mirror); skipping the ctypes check"
           else
             dnf install -y libglvnd-egl mesa-libEGL mesa-dri-drivers alsa-lib pulseaudio-libs fontconfig freetype \
               zlib libstdc++ python3 tar
@@ -117,7 +119,9 @@ jobs:
           PKG_NAME: libmpv-lgpl-linux-x86_64-${{ needs.meta.outputs.sha }}-${{ needs.meta.outputs.date }}
         run: |
           cd kit && tar -xf pkg.tar && chmod +x render_test
-          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("ctypes load OK")' "$PWD/$PKG_NAME/lib/libmpv.so.2"
+          if command -v python3 >/dev/null; then
+            python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]); print("ctypes load OK")' "$PWD/$PKG_NAME/lib/libmpv.so.2"
+          fi
           LD_BIND_NOW=1 LD_LIBRARY_PATH="$PWD/$PKG_NAME/lib" ./render_test 30
 
   macos:
