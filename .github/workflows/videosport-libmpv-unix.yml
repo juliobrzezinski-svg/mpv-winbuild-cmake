@@ -131,7 +131,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { plat: macos-arm64, runner: macos-15 }
+          # macos-14: macos-15 arm64 runners were often unavailable ("capacity constraints"); same macOS 12.0 target
+          - { plat: macos-arm64, runner: macos-14 }
           # last Intel image offered by GitHub; if it goes away, cross-compile with -arch x86_64 on arm64
           - { plat: macos-x86_64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
