@@ -7,7 +7,8 @@
 #     network protocols works; libgcc is linked statically;
 #   - macOS: libSystem stays dynamic (it cannot be linked statically); MACOSX_DEPLOYMENT_TARGET (default 12.0).
 # --disable-autodetect also leaves out VideoToolbox, AudioToolbox, AVFoundation, SecureTransport (TLS), VAAPI,
-# xcb, ALSA, etc.: like Windows, no hardware encoders/decoders and no TLS.
+# xcb, ALSA, etc.: no TLS and, like Windows, no hardware encoders/decoders on
+# Linux. macOS has Apple's VideoToolbox and AudioToolbox (system frameworks, nothing is bundled) since 23-12-2026.
 #
 # Usage: videosport-ffmpeg/build-unix.sh <workdir> <outdir>
 #   <outdir>/package/<NAME>/   ffmpeg, ffprobe, licenses/, README.txt, TOOLCHAIN.txt
@@ -38,8 +39,11 @@ case "$OS-$ARCH" in
         EXTRA_LDFLAGS="" ;;
     *) echo "ERROR: unsupported platform $OS-$ARCH"; exit 1 ;;
 esac
+HW_ARGS=()
 if [[ "$OS" == Darwin ]]; then
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0}
+    # videoSport converts with the video chip (h264_videotoolbox) and falls back to libx264 by itself
+    HW_ARGS=(--enable-videotoolbox --enable-audiotoolbox)
 fi
 P=$W/prefix
 S=$W/src
@@ -130,7 +134,7 @@ mkdir -p "$W/ffmpeg-build"
     --pkg-config=pkg-config --pkg-config-flags=--static \
     --extra-version=videosport \
     --enable-gpl \
-    --disable-autodetect --enable-pthreads \
+    --disable-autodetect --enable-pthreads ${HW_ARGS[@]+"${HW_ARGS[@]}"} \
     --enable-zlib --enable-libx264 --enable-libvpx --enable-libopus --enable-libdav1d \
     --disable-ffplay --disable-doc --disable-debug \
     --enable-static --disable-shared \

@@ -77,7 +77,7 @@ with the same codecs, every component pinned, releases with one source archive p
 
 - `videosport-ffmpeg/build-unix.sh` + `.github/workflows/videosport-ffmpeg-unix.yml`: the FFmpeg of
   `build.sh` (same `versions.sh`, same configure line) built natively on Ubuntu 22.04 (container; glibc 2.35+) and
-  on macOS 15 arm64 / Intel (deployment target 12.0). Only glibc / libSystem are dynamic. `check.sh` now also
+  on macOS 15 arm64 / Intel (deployment target 12.0). Only glibc / macOS's own libraries are dynamic; macOS has VideoToolbox/AudioToolbox (23-12-2026). `check.sh` now also
   accepts `ffmpeg` without `.exe`; the Linux binary is checked on Ubuntu 22.04/24.04, Debian 12 and Fedora 42.
   Release `videosport-ffmpeg-n8.0.1-unix-<yyyymmdd>` (three `.tar.xz`, SHA256SUMS.txt, sources).
 - `videosport-libmpv-unix/` + `.github/workflows/videosport-libmpv-unix.yml`: libmpv with the OpenGL render API

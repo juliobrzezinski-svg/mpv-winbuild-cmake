@@ -41,6 +41,17 @@ has "$OUT/ffmpeg-muxers.txt" mpegts && ok "muxer mpegts" || bad "muxer mpegts"
 grep -q -- '--disable-network' "$OUT/ffmpeg-buildconf.txt" && bad "buildconf still has --disable-network" || ok "network enabled in buildconf"
 grep -q -- '--enable-gpl' "$OUT/ffmpeg-buildconf.txt" && ok "buildconf has --enable-gpl" || bad "buildconf --enable-gpl"
 
+if [[ "$(uname -s)" == Darwin ]]; then
+    has "$OUT/ffmpeg-encoders.txt" h264_videotoolbox && ok "encoder h264_videotoolbox" || bad "encoder h264_videotoolbox"
+    for b in "$FF" "$FP"; do
+        deps=$(otool -L "$b" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/|/usr/lib/)' || true)
+        [[ -z "$deps" ]] && ok "$(basename "$b") depends only on macOS" || bad "$(basename "$b") depends on: $deps"
+    done
+    # informative: a virtual machine may have no video chip to encode with
+    "$FF" -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -t 1 -c:v h264_videotoolbox -b:v 4M -pix_fmt yuv420p \
+        "$OUT/vt.mp4" 2> "$OUT/vt.log" && echo "INFO: h264_videotoolbox encodes here" || echo "INFO: h264_videotoolbox does not encode here: $(head -1 "$OUT/vt.log")"
+fi
+
 T="$OUT/tests"; mkdir -p "$T"; cd "$T" || exit 1
 probe() { run "$FP" -v error -show_entries stream=codec_name:format=duration -of csv=p=0 "$1" | tr '\n' ' '; }
 

@@ -22,6 +22,12 @@ on:
         required: false
         default: true
         type: boolean
+      arm_runner:
+        description: 'Runner image for macos-arm64 (GitHub sometimes has no free machine of one of them)'
+        required: false
+        default: macos-26
+        type: choice
+        options: [macos-26, macos-15]
 
 permissions:
   contents: write
@@ -117,7 +123,7 @@ jobs:
         include:
           # macos-26: macos-15 arm64 runners were often unavailable ("capacity constraints") and macos-14 is retired;
           # same macOS 12.0 deployment target, only the runner's Xcode changes
-          - { plat: macos-arm64, runner: macos-26 }
+          - { plat: macos-arm64, runner: "${{ github.event.inputs.arm_runner || 'macos-26' }}" }
           # last Intel image offered by GitHub; if it goes away, cross-compile with -arch x86_64 on arm64
           - { plat: macos-x86_64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
@@ -181,8 +187,9 @@ jobs:
           (macOS 12+), built by videosport-ffmpeg-unix.yml from branch ${{ github.ref_name }} at ${{ github.sha }}.
           Same sources and configure options as the Windows build (videosport-ffmpeg-n8.0.1-*): external libraries
           libx264, libvpx, libopus, libdav1d, zlib (pinned, see SOURCES.md), all linked statically; only glibc
-          (Linux) or libSystem (macOS) is dynamic. FFmpeg's own network protocols (tcp, udp, rtp, rtsp, http) without
-          any TLS library; no hardware codecs. Licence: GPL-2.0-or-later.
+          (Linux) or macOS's own libraries and frameworks are dynamic. FFmpeg's own network protocols (tcp, udp, rtp, rtsp, http) without
+          any TLS library. macOS: with Apple's VideoToolbox and AudioToolbox (system frameworks); Linux: no hardware
+          codecs. Licence: GPL-2.0-or-later.
 
           SHA-256 of the packages: SHA256SUMS.txt.
 
