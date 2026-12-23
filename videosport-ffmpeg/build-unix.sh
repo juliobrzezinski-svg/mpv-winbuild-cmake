@@ -38,8 +38,12 @@ case "$OS-$ARCH" in
         EXTRA_LDFLAGS="" ;;
     *) echo "ERROR: unsupported platform $OS-$ARCH"; exit 1 ;;
 esac
+HW_ARGS=()
 if [[ "$OS" == Darwin ]]; then
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0}
+    # TEST BRANCH (23-12-2026): Apple's hardware encoders/decoders (system frameworks), to measure h264_videotoolbox
+    # against libx264. Not for a release.
+    HW_ARGS=(--enable-videotoolbox --enable-audiotoolbox)
 fi
 P=$W/prefix
 S=$W/src
@@ -130,7 +134,7 @@ mkdir -p "$W/ffmpeg-build"
     --pkg-config=pkg-config --pkg-config-flags=--static \
     --extra-version=videosport \
     --enable-gpl \
-    --disable-autodetect --enable-pthreads \
+    --disable-autodetect --enable-pthreads "${HW_ARGS[@]}" \
     --enable-zlib --enable-libx264 --enable-libvpx --enable-libopus --enable-libdav1d \
     --disable-ffplay --disable-doc --disable-debug \
     --enable-static --disable-shared \
